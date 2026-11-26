@@ -66,10 +66,32 @@ def fit_to_frame(img, width, height):
     return frame
 
 
+def apply_smooth_arg(infer_cfg, smooth):
+    """--smooth MINCUTOFF[,BETA] or "off" overrides realtime_smooth* of the config."""
+    if smooth is None:
+        return
+    if smooth.lower() in ("off", "0", "false", "no"):
+        infer_cfg.infer_params.realtime_smooth = False
+        return
+    try:
+        values = [float(v) for v in smooth.split(",")]
+        if not 1 <= len(values) <= 2 or min(values) <= 0:
+            raise ValueError
+    except ValueError:
+        raise SystemExit(f"invalid --smooth value {smooth!r}, expected MINCUTOFF[,BETA] (positive numbers) or off")
+    infer_cfg.infer_params.realtime_smooth = True
+    infer_cfg.infer_params.realtime_smooth_mincutoff = values[0]
+    if len(values) == 2:
+        infer_cfg.infer_params.realtime_smooth_beta = values[1]
+    print(f"realtime smoothing: mincutoff={infer_cfg.infer_params.realtime_smooth_mincutoff} Hz, "
+          f"beta={infer_cfg.infer_params.realtime_smooth_beta}")
+
+
 def run_with_video(args):
     print(Fore.RED+'Render,  Q > exit,  S > Stitching,  Z > RelativeMotion,  X > AnimationRegion,  C > CropDrivingVideo, KL > AdjustSourceScale, NM > AdjustDriverScale,  Space > Webcamassource,  R > SwitchRealtimeWebcamUpdate'+Style.RESET_ALL)
     infer_cfg = OmegaConf.load(args.cfg)
     infer_cfg.infer_params.flag_pasteback = args.paste_back
+    apply_smooth_arg(infer_cfg, args.smooth)
 
     pipe = FasterLivePortraitPipeline(cfg=infer_cfg, is_animal=args.animal)
     ret = pipe.prepare_source(args.src_image, realtime=args.realtime)
@@ -127,7 +149,8 @@ def run_with_video(args):
             t0 = time.time()
             first_frame = frame_ind == 0
             dri_crop, out_crop, out_org, dri_motion_info = pipe.run(frame, pipe.src_imgs[0], pipe.src_infos[0],
-                                                                    first_frame=first_frame)
+                                                                    first_frame=first_frame,
+                                                                    smooth_motion=args.realtime)
             frame_ind += 1
             if out_crop is None:
                 print(f"no face in driving frame:{frame_ind}")
@@ -372,6 +395,9 @@ if __name__ == '__main__':
                         help='output size of the virtual camera, e.g. 1280x720; the image is fitted in without '
                              'distortion and the free area filled with a blurred copy (default: unchanged)')
     parser.add_argument('--no_preview', action='store_true', help='do not open the preview window in realtime mode')
+    parser.add_argument('--smooth', required=False, type=str, default=None,
+                        help='realtime motion smoothing: MINCUTOFF[,BETA] (e.g. 0.5,4; lower MINCUTOFF = smoother) '
+                             'or "off" (default: realtime_smooth* in the config)')
     parser.add_argument('--animal', action='store_true', help='use animal model')
     parser.add_argument('--paste_back', action='store_true', default=False, help='paste back to origin image')
     args, unknown = parser.parse_known_args()

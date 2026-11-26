@@ -11,6 +11,7 @@
 ##   FLIP_LIVE_VIRTUAL_CAM  v4l2loopback device (default /dev/video10)
 ##   FLIP_LIVE_PASTE_BACK   1 = output the full source image instead of the 512x512 face crop
 ##   FLIP_LIVE_VIRTUAL_CAM_SIZE  e.g. 1280x720: fit the output into this size, blurred fill (default: unchanged)
+##   FLIP_LIVE_SMOOTH       motion smoothing MINCUTOFF[,BETA] or off (default: realtime_smooth* in FLIP_CFG)
 ##
 set -e
 cd /app
@@ -31,13 +32,15 @@ if [[ "${FLIP_SERVICES}" == "live" ]]; then
     [[ "${FLIP_ANIMAL}" == "1" ]] && animal=(--animal)
     cam_size=()
     [[ -n "${FLIP_LIVE_VIRTUAL_CAM_SIZE}" ]] && cam_size=(--virtual_cam_size "${FLIP_LIVE_VIRTUAL_CAM_SIZE}")
+    smooth=()
+    [[ -n "${FLIP_LIVE_SMOOTH}" ]] && smooth=(--smooth "${FLIP_LIVE_SMOOTH}")
     exec python3 run.py \
         --src_image "${FLIP_LIVE_SOURCE:-assets/examples/source/s10.jpg}" \
         --dri_video "${FLIP_LIVE_CAMERA:-/dev/video0}" \
         --cfg "${FLIP_CFG}" \
         --realtime --no_preview \
         --virtual_cam "${FLIP_LIVE_VIRTUAL_CAM:-/dev/video10}" \
-        "${paste_back[@]}" "${animal[@]}" "${cam_size[@]}"
+        "${paste_back[@]}" "${animal[@]}" "${cam_size[@]}" "${smooth[@]}"
 fi
 
 for service in ${FLIP_SERVICES}; do

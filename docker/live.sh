@@ -7,6 +7,8 @@
 ##   PASTE_BACK      1 = output the full source image instead of the 512x512 face crop
 ##   VIRTUAL_CAM_SIZE  output size (default 1280x720, for apps like Teams that stretch other aspect ratios);
 ##                     the image is fitted in undistorted with a blurred fill, "native" = unchanged size
+##   SMOOTH          motion smoothing against jitter: MINCUTOFF[,BETA] (default 1.0,4.0; lower MINCUTOFF =
+##                   smoother when still, but more lag) or off
 ##   CHECKPOINTS     model directory (default <repo>/checkpoints, created if missing)
 ## Loads the v4l2loopback kernel module via sudo if the virtual camera does not exist yet.
 ## Stop with Ctrl+C.
@@ -54,6 +56,7 @@ ARGS=(-e FLIP_SERVICES=live -e "FLIP_LIVE_CAMERA=${CAMERA}" -e "FLIP_LIVE_VIRTUA
 VIRTUAL_CAM_SIZE="${VIRTUAL_CAM_SIZE:-1280x720}"
 [[ "${VIRTUAL_CAM_SIZE}" == "native" ]] || ARGS+=(-e "FLIP_LIVE_VIRTUAL_CAM_SIZE=${VIRTUAL_CAM_SIZE}")
 [[ -n "${FLIP_ANIMAL}" ]] && ARGS+=(-e "FLIP_ANIMAL=${FLIP_ANIMAL}")
+[[ -n "${SMOOTH}" ]] && ARGS+=(-e "FLIP_LIVE_SMOOTH=${SMOOTH}")
 if [[ -n "${SOURCE}" ]]; then
     [[ -f "${SOURCE}" ]] || { echo "source image ${SOURCE} not found" >&2; exit 1; }
     SOURCE_DIR="$(cd "$(dirname "${SOURCE}")" && pwd)"

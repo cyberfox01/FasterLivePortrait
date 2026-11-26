@@ -6,6 +6,7 @@ import numpy as np
 import ffmpeg
 import os
 import os.path as osp
+import time
 import torch
 
 
@@ -222,6 +223,55 @@ class LowPassFilter:
         self.prev_raw_value = value
         self.prev_filtered_value = s
         return s
+
+
+class MotionSmoother:
+    """
+    One Euro filter for the driving motion parameters of a live stream (webcam), with the real frame time.
+    With a still head the parameters are smoothed with mincutoff (Hz, lower = smoother, but more lag),
+    with fast movements the cutoff rises by beta (Hz per typical fast speed), so the lag stays small.
+    Speeds are normalized per parameter group, so one beta fits angles (degrees) and keypoint offsets alike.
+    """
+    # speed of a fast but natural movement in units per second (90th percentile, measured on driving videos)
+    SPEED_SCALE = {"pitch": 30.0, "yaw": 30.0, "roll": 20.0, "t": 0.07, "exp": 0.06, "scale": 0.3}
+
+    def __init__(self, mincutoff=1.0, beta=4.0, dcutoff=1.0, max_gap=0.5):
+        self.mincutoff = mincutoff
+        self.beta = beta
+        self.dcutoff = dcutoff
+        self.max_gap = max_gap  # seconds without frames after which the filter restarts
+        self.reset()
+
+    def reset(self):
+        self.prev_time = None
+        self.state = {}  # name -> (raw value, filtered value, filtered speed)
+
+    @staticmethod
+    def _alpha(cutoff, dt):
+        return 1.0 / (1.0 + 1.0 / (2 * np.pi * cutoff * dt))
+
+    def process(self, values, now=None):
+        """values: dict name -> np.ndarray; returns a dict with the smoothed arrays (same dtype)."""
+        now = time.monotonic() if now is None else now
+        dt = None if self.prev_time is None else now - self.prev_time
+        if dt is None or dt <= 0 or dt > self.max_gap:
+            self.state = {}
+        self.prev_time = now
+        out = {}
+        for name, x in values.items():
+            x64 = np.asarray(x, dtype=np.float64)
+            if name not in self.state:
+                self.state[name] = (x64, x64, np.zeros_like(x64))
+                out[name] = x
+                continue
+            raw_prev, x_prev, dx_prev = self.state[name]
+            dx = (x64 - raw_prev) / dt
+            dx_hat = dx_prev + self._alpha(self.dcutoff, dt) * (dx - dx_prev)
+            cutoff = self.mincutoff + self.beta * np.abs(dx_hat) / self.SPEED_SCALE.get(name, 1.0)
+            x_hat = x_prev + self._alpha(cutoff, dt) * (x64 - x_prev)
+            self.state[name] = (x64, x_hat, dx_hat)
+            out[name] = x_hat.astype(np.asarray(x).dtype)
+        return out
 
 
 class OneEuroFilter:

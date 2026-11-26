@@ -102,6 +102,8 @@ class FasterLivePortraitPipeline:
         self.x_d_0_info = None
         self.R_d_smooth = utils.OneEuroFilter(4, 0.3)
         self.exp_smooth = utils.OneEuroFilter(4, 0.3)
+        # realtime smoothing of the driving motion (webcam jitter), see infer_params.realtime_smooth*
+        self.motion_smooth = None
 
         ## 记录source的信息
         self.source_path = None
@@ -536,6 +538,18 @@ class FasterLivePortraitPipeline:
         input_eye_ratio = calc_eye_close_ratio(lmk_crop[None])
         input_lip_ratio = calc_lip_close_ratio(lmk_crop[None])
         pitch, yaw, roll, t, exp, scale, kp = self.model_dict["motion_extractor"].predict(img_crop)
+        # smooth_motion: run.py enables it for live input without passing realtime (which disables paste back)
+        if kwargs.get("smooth_motion", realtime) and self.cfg.infer_params.get("realtime_smooth", False):
+            # the motion extractor output jitters with camera noise even for a still head
+            if self.motion_smooth is None:
+                self.motion_smooth = utils.MotionSmoother(
+                    mincutoff=self.cfg.infer_params.get("realtime_smooth_mincutoff", 1.0),
+                    beta=self.cfg.infer_params.get("realtime_smooth_beta", 4.0))
+            if kwargs.get("first_frame", False) or self.R_d_0 is None:
+                self.motion_smooth.reset()
+            smoothed = self.motion_smooth.process(
+                {"pitch": pitch, "yaw": yaw, "roll": roll, "t": t, "exp": exp, "scale": scale})
+            pitch, yaw, roll, t, exp, scale = (smoothed[k] for k in ["pitch", "yaw", "roll", "t", "exp", "scale"])
         x_d_i_info = {
             "pitch": pitch,
             "yaw": yaw,

@@ -105,6 +105,10 @@ infer_params:
   anchor_frame: 0 # TO IMPLEMENT
   mask_crop_path: "./assets/mask_template.png"
   driving_multiplier: 1.0
+  # realtime only (webcam): One Euro filter against jitter of the driving motion
+  realtime_smooth: True
+  realtime_smooth_mincutoff: 1.0 # Hz, smoothing of a still head; lower = smoother but more lag
+  realtime_smooth_beta: 4.0 # how fast the filter opens up for real movements; higher = less lag, more jitter
   animation_region: "all"
 
   cfg_mode: "incremental"
